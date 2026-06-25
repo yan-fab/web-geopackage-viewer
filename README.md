@@ -1,39 +1,39 @@
 # Web GeoPackage Viewer 🗺️
 
-Um visualizador e gerenciador web de arquivos **GeoPackage (.gpkg)** que roda 100% no lado do cliente (navegador), desenvolvido para analisar e sobrepor mapas espaciais sem a necessidade de instalar hard-softwares GIS como o QGIS, ou subir servidores pesados de banco de dados (como PostGIS).
+A 100% client-side web viewer and layer manager for **GeoPackage (.gpkg)** files. It allows you to analyze, stack, and inspect spatial maps directly in your browser without the need for heavy desktop GIS software (like QGIS) or complex backend database servers (like PostGIS).
 
-![Print do Visualizador](https://raw.githubusercontent.com/yan-fab/web-geopackage-viewer/master/docs/demo.png) *(Imagem de exemplo)*
+![Viewer Screenshot](https://raw.githubusercontent.com/yan-fab/web-geopackage-viewer/master/docs/demo.png) *(Example image)*
 
-## 🚀 Funcionalidades
+## 🚀 Features
 
-- **Leitura Nativa no Navegador (Serverless Frontend):** Utiliza a tecnologia WebAssembly (WASM) para ler o banco de dados interno de arquivos pesados locais sem precisar enviar os dados para a nuvem.
-- **Gerenciador de Camadas Personalizado:** Interface lateral para empilhamento visual. Você pode escolher qual mapa renderiza por cima do outro usando um sistema de ordenação em tempo real (Painéis Z-Index do Leaflet).
-- **Tabela de Atributos:** Inspecione os dados tabulares "crus" injetados dentro de cada vetor com um único clique no botão (📊). As tabelas se auto-formatam com as colunas reais do arquivo, limitadas a 1000 registros simultâneos para evitar o travamento do DOM.
-- **Suporte a Geometria OGC:** Implementado utilizando a variante de espionagem geoespacial do pacote `sql.js` (mantida pela Inteligência NGA Americana) o que previne erros de ausência de funções matemáticas (`_RegisterExtensionFunctions.apply is not a function`).
+- **Native Browser Parsing (Serverless Frontend):** Leverages WebAssembly (WASM) to read the internal SQLite database of heavy local files without uploading data to any cloud or server.
+- **Custom Layer Manager:** A sidebar interface for visual stacking. You can choose which map renders on top by changing the order in real-time (powered by Leaflet Z-Index Panes).
+- **Attribute Table Viewer:** Inspect the "raw" tabular data injected inside each vector with a single click (📊). Tables automatically format themselves based on the file's actual columns and are limited to 1,000 simultaneous rows to prevent DOM freezing.
+- **OGC Geometry Support:** Implemented using a geospatial variant of the `sql.js` package (maintained by the National Geospatial-Intelligence Agency - NGA), preventing missing mathematical function errors (`_RegisterExtensionFunctions.apply is not a function`).
 
-## 🛠️ Stack Tecnológica
+## 🛠️ Tech Stack
 
-- HTML5, CSS3 e Vanilla Javascript puros.
-- **[Leaflet](https://leafletjs.com/):** Motor de renderização de mapas 2D e controle de câmera/zoom com mapa-base padrão do OpenStreetMap.
-- **[sql.js (Versão Customizada)](https://github.com/ngageoint/geopackage-js):** Motor do banco de dados SQLite injetado via WebAssembly.
-- **[@ngageoint/geopackage](https://github.com/ngageoint/geopackage-js):** Interpretador em Javascript para arquivos no padrão OGC GeoPackage.
-- **[leaflet-geopackage](https://github.com/ngageoint/leaflet-geopackage):** Conector para traduzir entidades do GeoPackage para camadas SVG/Canvas no Leaflet.
+- Pure HTML5, CSS3, and Vanilla Javascript.
+- **[Leaflet](https://leafletjs.com/):** 2D map rendering engine and camera/zoom controls, featuring standard OpenStreetMap tiles as the basemap.
+- **[sql.js (Custom Build)](https://github.com/ngageoint/geopackage-js):** SQLite database engine injected via WebAssembly.
+- **[@ngageoint/geopackage](https://github.com/ngageoint/geopackage-js):** Javascript parser for OGC GeoPackage files.
+- **[leaflet-geopackage](https://github.com/ngageoint/leaflet-geopackage):** Adapter plugin to translate GeoPackage entities into SVG/Canvas layers within Leaflet.
 
-## 💻 Como rodar na sua máquina
+## 💻 How to run locally
 
-Para que o WebAssembly (`.wasm`) seja carregado adequadamente pelo navegador, o arquivo HTML *não* pode ser aberto pelo duplo clique (`file://`), devido às políticas rígidas de CORS (Cross-Origin Resource Sharing).
-Você precisa rodar a página usando um servidor HTTP estático local. 
+For the WebAssembly (`.wasm`) to load properly in the browser, the HTML file *cannot* be opened via double-click (`file://`) due to strict CORS (Cross-Origin Resource Sharing) policies.
+You must serve the page using a local static HTTP server. 
 
-Se você já tiver o Python instalado, basta executar na mesma pasta do arquivo:
+If you have Python installed, just run the following command in the same folder as the file:
 
 ```bash
-# Inicia um servidor HTTP na porta 8081
+# Starts an HTTP server on port 8081
 python run_server.py
 ```
-> O arquivo `run_server.py` é apenas um atalho simplificado para o módulo nativo `python -m http.server 8081`.
+> The `run_server.py` file is just a simplified shortcut for the native module `python -m http.server 8081`.
 
-Após iniciar, abra o seu navegador no endereço: [http://localhost:8081](http://localhost:8081).
+After starting, open your browser and go to: [http://localhost:8081](http://localhost:8081).
 
-## 📄 Licença
+## 📄 License
 
-Este projeto é licenciado sob a licença [MIT](LICENSE). Você é livre para usá-lo, modificá-lo e distribuí-lo.
+This project is licensed under the [MIT License](LICENSE). You are free to use, modify, and distribute it.
