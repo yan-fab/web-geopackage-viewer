@@ -1,0 +1,5 @@
+*.gpkg
+*.wasm
+geopackage.min.js
+__pycache__/
+*.pyc

@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>GeoPackage Viewer Multi-camadas</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+        body { margin: 0; padding: 0; font-family: Arial, sans-serif; background: #f4f4f4;}
+        #map { width: 100vw; height: 100vh; z-index: 1; }
+        #controls { position: absolute; top: 15px; left: 50px; z-index: 1000; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); max-width: 350px;}
+        input[type="file"] { margin-top: 10px; width: 100%; padding: 10px; border: 1px dashed #ccc; border-radius: 6px; box-sizing: border-box;}
+        
+        /* Custom Layer Manager Styles */
+        #layer-manager { margin-top: 20px; border-top: 1px solid #eee; padding-top: 10px; }
+        .layer-item { display: flex; align-items: center; justify-content: space-between; padding: 8px; background: #fafafa; border: 1px solid #ddd; margin-bottom: 5px; border-radius: 4px; }
+        .layer-item label { flex-grow: 1; margin-left: 8px; font-size: 14px; word-break: break-all; cursor: pointer; }
+        .layer-controls button { background: #eee; border: 1px solid #ccc; cursor: pointer; padding: 2px 6px; border-radius: 3px; font-size: 12px; margin-left: 2px; }
+        .layer-controls button:hover { background: #ddd; }
+        .color-box { width: 14px; height: 14px; border-radius: 3px; display: inline-block; vertical-align: middle; }
+    </style>
+</head>
+<body>
+    <div id="controls">
+        <h3 style="margin-top:0;">📚 Gerenciador de Mapas</h3>
+        <p style="font-size:13px; color:#555;">Faça o upload das suas camadas. Você pode organizá-las mudando a ordem (botões ⬆️/⬇️) para decidir qual mapa fica por cima.</p>
+        
+        <input type="file" id="fileInput" accept=".gpkg" />
+
+        <div id="layer-manager">
+            <!-- Layers will be injected here -->
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div id="log-terminal" style="position: absolute; bottom: 0; left: 0; width: 100vw; height: 250px; background: rgba(0,0,0,0.85); color: #0f0; font-family: monospace; overflow-y: scroll; z-index: 2000; padding: 10px; box-sizing: border-box; display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #444; padding-bottom: 5px; margin-bottom: 5px;">
+            <h4 style="margin: 0; color: #fff;">Terminal / Logs</h4>
+            <button onclick="document.getElementById('log-terminal').style.display='none'" style="background:#444; color:white; border:none; padding:2px 8px; cursor:pointer;">Fechar</button>
+        </div>
+        <div id="log-content" style="white-space: pre-wrap; word-wrap: break-word;"></div>
+    </div>
+
+    <!-- Tabela Modal (Escondido por padrão) -->
+    <div id="table-modal" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.6); z-index:3000; align-items:center; justify-content:center;">
+        <div style="background:white; width: 90%; height: 80%; border-radius: 8px; display:flex; flex-direction:column; padding: 20px; box-sizing:border-box; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+            <div style="text-align:right; margin-bottom: 10px;">
+                <button onclick="document.getElementById('table-modal').style.display='none'" style="padding: 8px 15px; cursor:pointer; background: #e74c3c; color: white; border: none; border-radius: 4px; font-weight: bold;">Fechar (X)</button>
+            </div>
+            <div id="modal-content" style="flex-grow:1; overflow:auto; background: #fafafa; border: 1px solid #ddd; padding: 10px;"></div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/@ngageoint/geopackage@4.2.1/dist/sql-wasm.js"></script>
+    <script src="https://unpkg.com/@ngageoint/geopackage@4.2.1/dist/geopackage.min.js"></script>
+    <script src="https://unpkg.com/@ngageoint/leaflet-geopackage/dist/leaflet-geopackage.min.js"></script>
+    
+    <script>
+        // --- Configuração do Terminal de Erros ---
+        const logContent = document.getElementById('log-content');
+        const logTerminal = document.getElementById('log-terminal');
+        const oldLog = console.log;
+        const oldError = console.error;
+
+        function printToTerminal(msg, color) {
+            logTerminal.style.display = 'block';
+            const span = document.createElement('span');
+            span.style.color = color;
+            span.innerText = msg + '\n';
+            logContent.appendChild(span);
+            logTerminal.scrollTop = logTerminal.scrollHeight;
+        }
+
+        function formatLogOutput(args) {
+            return args.map(a => {
+                if (a instanceof Error) return a.stack || a.message;
+                if (typeof a === 'object') {
+                    try { return JSON.stringify(a, Object.getOwnPropertyNames(a), 2); }
+                    catch(e) { return String(a); }
+                }
+                return String(a);
+            }).join(' ');
+        }
+
+        console.log = function(...args) {
+            oldLog(...args);
+            printToTerminal(formatLogOutput(args), '#0f0');
+        };
+
+        console.error = function(...args) {
+            oldError(...args);
+            printToTerminal(formatLogOutput(args), '#ff4444');
+        };
+
+        window.onerror = function(message, source, lineno, colno, error) {
+            console.error(error || message);
+            return false;
+        };
+
+        window.addEventListener('unhandledrejection', function(event) {
+            console.error('Unhandled Promise Rejection:', event.reason);
+        });
+        // -----------------------------------------
+
+        // Configuração do motor SQL NGA
+        const wasmPath = 'https://unpkg.com/@ngageoint/geopackage@4.2.1/dist/';
+        window.config = { locateFile: filename => wasmPath + filename };
+        if (window.GeoPackage && window.GeoPackage.setSqljsWasmLocateFile) {
+            window.GeoPackage.setSqljsWasmLocateFile(filename => wasmPath + filename);
+        }
+
+        // Inicializa mapa
+        var map = L.map('map').setView([-23.5505, -46.6333], 6);
+
+        // Mapa base (sempre no fundo, zIndex baixo)
+        map.createPane('baseMapPane');
+        map.getPane('baseMapPane').style.zIndex = 200;
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap',
+            pane: 'baseMapPane'
+        }).addTo(map);
+
+        function getRandomColor() {
+            var letters = '0123456789ABCDEF';
+            var color = '#';
+            for (var i = 0; i < 6; i++) {
+                color += letters[Math.floor(Math.random() * 16)];
+            }
+            return color;
+        }
+
+        // Estado das Camadas Customizadas
+        let activeLayers = [];
+        let paneCounter = 400; // Leaflet overlay panes geralmente começam em 400
+
+        function updateZIndexes() {
+            // A camada no índice 0 do array fica mais ao fundo.
+            // A camada no último índice do array fica mais acima.
+            activeLayers.forEach((item, index) => {
+                const paneName = item.paneName;
+                const pane = map.getPane(paneName);
+                if (pane) {
+                    pane.style.zIndex = 400 + index;
+                }
+            });
+        }
+
+        // Função para construir e mostrar a tabela HTML na tela
+        function showTableModal(layerItem) {
+            const data = layerItem.featureData;
+            if (!data || data.length === 0) {
+                alert("Sem dados tabulares disponíveis para esta camada.");
+                return;
+            }
+            
+            // Pega as chaves (colunas) escaneando todos os objetos (alguns podem ter colunas a mais)
+            let columns = new Set();
+            data.forEach(row => Object.keys(row).forEach(k => columns.add(k)));
+            const colsArr = Array.from(columns);
+            
+            let html = '<table border="1" style="width:100%; border-collapse: collapse; font-family: sans-serif; font-size: 13px; text-align: left;">';
+            html += '<thead style="background:#2c3e50; color: white; position:sticky; top:0;"><tr>';
+            colsArr.forEach(col => html += `<th style="padding:8px; border: 1px solid #555;">${col}</th>`);
+            html += '</tr></thead><tbody>';
+            
+            // Vamos limitar a 1000 linhas pra não travar o navegador do usuário caso o shape tenha 50 mil polígonos
+            const limit = Math.min(data.length, 1000);
+            for (let i = 0; i < limit; i++) {
+                // Efeito zebrado (par/ímpar)
+                let bg = i % 2 === 0 ? '#fff' : '#f9f9f9';
+                html += `<tr style="background: ${bg};">`;
+                colsArr.forEach(col => html += `<td style="padding:6px; border: 1px solid #ddd;">${data[i][col] !== undefined && data[i][col] !== null ? data[i][col] : ''}</td>`);
+                html += '</tr>';
+            }
+            html += '</tbody></table>';
+            
+            if (data.length > 1000) {
+                html += `<p style="text-align:center; padding: 15px; color: #555;"><em>Exibindo as primeiras 1.000 feições de um total de ${data.length} registradas no arquivo.</em></p>`;
+            }
+            
+            document.getElementById('modal-content').innerHTML = `<h3 style="margin-top:0;">Tabela de Atributos: ${layerItem.name}</h3>` + html;
+            document.getElementById('table-modal').style.display = 'flex';
+        }
+
+        function renderLayerManager() {
+            const container = document.getElementById('layer-manager');
+            container.innerHTML = ''; // Limpa
+
+            // Renderiza do topo para a base (inverte o array para exibir a camada de cima no topo da lista)
+            [...activeLayers].reverse().forEach((item) => {
+                const actualIndex = activeLayers.indexOf(item);
+
+                const div = document.createElement('div');
+                div.className = 'layer-item';
+
+                // Checkbox de Visibilidade
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = item.visible;
+                checkbox.id = 'chk-' + item.id;
+                checkbox.onchange = function() {
+                    item.visible = this.checked;
+                    if (item.visible) {
+                        map.addLayer(item.leafletLayer);
+                    } else {
+                        map.removeLayer(item.leafletLayer);
+                    }
+                };
+
+                // Label com cor
+                const label = document.createElement('label');
+                label.htmlFor = 'chk-' + item.id;
+                label.innerHTML = `<span class="color-box" style="background:${item.color};"></span> ${item.name}`;
+
+                // Botões de subir e descer
+                const controlsDiv = document.createElement('div');
+                controlsDiv.className = 'layer-controls';
+
+                const btnUp = document.createElement('button');
+                btnUp.innerHTML = '⬆️';
+                btnUp.title = 'Mover para cima';
+                btnUp.onclick = function() {
+                    if (actualIndex < activeLayers.length - 1) {
+                        // Troca com o próximo (que está acima dele)
+                        const temp = activeLayers[actualIndex + 1];
+                        activeLayers[actualIndex + 1] = activeLayers[actualIndex];
+                        activeLayers[actualIndex] = temp;
+                        updateZIndexes();
+                        renderLayerManager();
+                    }
+                };
+
+                const btnDown = document.createElement('button');
+                btnDown.innerHTML = '⬇️';
+                btnDown.title = 'Mover para baixo';
+                btnDown.onclick = function() {
+                    if (actualIndex > 0) {
+                        // Troca com o anterior (que está abaixo dele)
+                        const temp = activeLayers[actualIndex - 1];
+                        activeLayers[actualIndex - 1] = activeLayers[actualIndex];
+                        activeLayers[actualIndex] = temp;
+                        updateZIndexes();
+                        renderLayerManager();
+                    }
+                };
+
+                const btnTable = document.createElement('button');
+                btnTable.innerHTML = '📊';
+                btnTable.title = 'Ver Tabela de Atributos';
+                btnTable.onclick = function() {
+                    showTableModal(item);
+                };
+
+                controlsDiv.appendChild(btnTable);
+                controlsDiv.appendChild(btnUp);
+                controlsDiv.appendChild(btnDown);
+
+                div.appendChild(checkbox);
+                div.appendChild(label);
+                div.appendChild(controlsDiv);
+
+                container.appendChild(div);
+            });
+        }
+
+        document.getElementById('fileInput').addEventListener('change', async function(e) {
+            var file = e.target.files[0];
+            if (!file) return;
+
+            var fileName = file.name;
+            var arrayBuffer = await file.arrayBuffer();
+            var uint8Array = new Uint8Array(arrayBuffer);
+            
+            console.log("Analisando " + fileName + "...");
+
+            try {
+                var geoPackage = await window.GeoPackage.GeoPackageAPI.open(uint8Array);
+                var featureTables = geoPackage.getFeatureTables();
+                
+                if (featureTables.length === 0) {
+                    alert("GeoPackage vazio ou sem vetores.");
+                    return;
+                }
+
+                var layerName = featureTables[0]; 
+                var randomColor = getRandomColor();
+                var objectUrl = URL.createObjectURL(file);
+
+                // Array que vai guardar os atributos pra nossa tabela HTML
+                var currentLayerData = [];
+
+                // Cria um Pane exclusivo para esta camada
+                var paneName = 'pane-' + Date.now();
+                map.createPane(paneName);
+
+                var newLayer = L.geoPackageFeatureLayer([], {
+                    geoPackageUrl: objectUrl,
+                    layerName: layerName,
+                    pane: paneName, // Atribui ao pane criado
+                    style: {
+                        color: "#333",
+                        weight: 1,
+                        opacity: 1,
+                        fillColor: randomColor,
+                        fillOpacity: 0.6
+                    },
+                    onEachFeature: function (feature, layer) {
+                        // Salva os dados brutos pro nosso modal 📊
+                        currentLayerData.push(feature.properties);
+
+                        var popupContent = "<div style='max-height: 250px; overflow-y: auto; font-family:sans-serif;'>";
+                        popupContent += "<h4 style='margin-top:0; border-bottom:1px solid #ccc; padding-bottom:5px;'>" + layerName + "</h4>";
+                        for (var key in feature.properties) {
+                            popupContent += "<b>" + key + "</b>: " + feature.properties[key] + "<br>";
+                        }
+                        popupContent += "</div>";
+                        layer.bindPopup(popupContent);
+                    }
+                });
+
+                newLayer.addTo(map);
+
+                // Registra na nossa engine de gerenciamento customizada
+                activeLayers.push({
+                    id: Date.now(),
+                    name: fileName,
+                    color: randomColor,
+                    leafletLayer: newLayer,
+                    paneName: paneName,
+                    visible: true,
+                    featureData: currentLayerData // Guarda a referência dos dados extraídos
+                });
+
+                updateZIndexes();
+                renderLayerManager();
+
+                console.log("Sucesso! Camada " + layerName + " adicionada.");
+                
+                // Reseta o input para permitir subir o mesmo arquivo de novo se quiser
+                e.target.value = '';
+                
+            } catch (err) {
+                console.error("ERRO COMPLETO:", err);
+                alert("Ocorreu um erro! Olhe o terminal abaixo para ver a mensagem completa.");
+            }
+        });
+    </script>
+</body>
+</html>
