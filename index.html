@@ -511,9 +511,9 @@
             <div class="control-row">
                 <label for="basemapSelect">Mapa base:</label>
                 <select id="basemapSelect">
-                    <option value="dark">Carto Dark Matter</option>
-                    <option value="light">Carto Positron Light</option>
                     <option value="osm">OpenStreetMap</option>
+                    <option value="dark">Esri Dark Gray</option>
+                    <option value="light">Esri Light Gray</option>
                     <option value="satellite">Esri Satélite</option>
                 </select>
             </div>
@@ -742,21 +742,21 @@
         // 4. MapLibre GL JS Initialization & Basemaps
         // =====================================================================
         const BASEMAPS = {
-            dark: {
-                tiles: ['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png', 'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'],
-                attribution: '© OpenStreetMap © CARTO'
-            },
-            light: {
-                tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png', 'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png'],
-                attribution: '© OpenStreetMap © CARTO'
-            },
             osm: {
                 tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
                 attribution: '© OpenStreetMap contributors'
             },
+            dark: {
+                tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
+                attribution: 'Tiles © Esri — Dark Gray Canvas'
+            },
+            light: {
+                tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
+                attribution: 'Tiles © Esri — Light Gray Canvas'
+            },
             satellite: {
                 tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-                attribution: 'Tiles © Esri'
+                attribution: 'Tiles © Esri — World Imagery'
             }
         };
 
@@ -765,7 +765,7 @@
             style: {
                 version: 8,
                 sources: {
-                    basemap: { type: 'raster', tiles: BASEMAPS.dark.tiles, tileSize: 256, attribution: BASEMAPS.dark.attribution }
+                    basemap: { type: 'raster', tiles: BASEMAPS.osm.tiles, tileSize: 256, attribution: BASEMAPS.osm.attribution }
                 },
                 layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap' }]
             },
