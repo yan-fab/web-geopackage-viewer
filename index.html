@@ -1,352 +1,1461 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
 <head>
-    <title>GeoPackage Viewer Multi-camadas</title>
+    <title>Web GeoPackage Viewer — WebGL (MapLibre GL JS)</title>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
     <style>
-        body { margin: 0; padding: 0; font-family: Arial, sans-serif; background: #f4f4f4;}
-        #map { width: 100vw; height: 100vh; z-index: 1; }
-        #controls { position: absolute; top: 15px; left: 50px; z-index: 1000; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); max-width: 350px;}
-        input[type="file"] { margin-top: 10px; width: 100%; padding: 10px; border: 1px dashed #ccc; border-radius: 6px; box-sizing: border-box;}
-        
-        /* Custom Layer Manager Styles */
-        #layer-manager { margin-top: 20px; border-top: 1px solid #eee; padding-top: 10px; }
-        .layer-item { display: flex; align-items: center; justify-content: space-between; padding: 8px; background: #fafafa; border: 1px solid #ddd; margin-bottom: 5px; border-radius: 4px; }
-        .layer-item label { flex-grow: 1; margin-left: 8px; font-size: 14px; word-break: break-all; cursor: pointer; }
-        .layer-controls button { background: #eee; border: 1px solid #ccc; cursor: pointer; padding: 2px 6px; border-radius: 3px; font-size: 12px; margin-left: 2px; }
-        .layer-controls button:hover { background: #ddd; }
-        .color-box { width: 14px; height: 14px; border-radius: 3px; display: inline-block; vertical-align: middle; }
+        :root {
+            --bg-panel: rgba(15, 23, 42, 0.92);
+            --bg-card: rgba(30, 41, 59, 0.85);
+            --bg-hover: rgba(51, 65, 85, 0.9);
+            --border: rgba(148, 163, 184, 0.22);
+            --text: #f1f5f9;
+            --text-muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --danger: #f87171;
+            --success: #4ade80;
+            --radius: 10px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            background: #0f172a;
+            color: var(--text);
+            overflow: hidden;
+        }
+        #map { width: 100vw; height: 100vh; }
+
+        /* Floating Sidebar */
+        #sidebar {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            bottom: 12px;
+            width: 360px;
+            max-width: calc(100vw - 24px);
+            background: var(--bg-panel);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.22s ease;
+        }
+        #sidebar.collapsed { transform: translateX(calc(-100% - 20px)); }
+        #toggle-sidebar {
+            position: absolute;
+            top: 12px;
+            left: 382px;
+            z-index: 1001;
+            background: var(--bg-panel);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 11px;
+            cursor: pointer;
+            font-size: 14px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            transition: left 0.22s ease;
+        }
+        #toggle-sidebar.collapsed { left: 12px; }
+        #toggle-sidebar:hover { background: var(--bg-hover); }
+
+        .sidebar-header {
+            padding: 14px 16px 10px;
+            border-bottom: 1px solid var(--border);
+        }
+        .sidebar-header h1 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            letter-spacing: -0.01em;
+        }
+        .badge {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.18);
+            color: var(--accent);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+        .sidebar-sub {
+            margin: 4px 0 0;
+            font-size: 11.5px;
+            color: var(--text-muted);
+        }
+
+        .sidebar-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .sidebar-body::-webkit-scrollbar { width: 6px; }
+        .sidebar-body::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 3px; }
+
+        /* Dropzone */
+        #dropzone {
+            border: 1.5px dashed rgba(56, 189, 248, 0.45);
+            background: rgba(56, 189, 248, 0.06);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        #dropzone:hover, #dropzone.dragover {
+            background: rgba(56, 189, 248, 0.16);
+            border-color: var(--accent);
+        }
+        #dropzone strong { font-size: 12.5px; color: var(--accent); display: block; }
+        #dropzone span { font-size: 11px; color: var(--text-muted); }
+        #fileInput { display: none; }
+
+        /* Controls row */
+        .control-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .control-row label { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+        select, input[type="text"] {
+            background: #0f172a;
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 5px 8px;
+            font-size: 12px;
+            outline: none;
+            width: 100%;
+        }
+        select:focus, input[type="text"]:focus { border-color: var(--accent); }
+
+        .section-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Layer Cards */
+        #layer-manager { display: flex; flex-direction: column; gap: 8px; }
+        .empty-state {
+            text-align: center;
+            padding: 18px 10px;
+            font-size: 12px;
+            color: var(--text-muted);
+            background: rgba(30, 41, 59, 0.4);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .layer-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .layer-top {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .layer-top input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
+        .color-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            flex-shrink: 0;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .layer-name {
+            flex: 1;
+            font-size: 12.5px;
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .layer-meta {
+            font-size: 10.5px;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+        }
+        .layer-btns { display: flex; gap: 3px; }
+        .icon-btn {
+            background: rgba(15, 23, 42, 0.7);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 3px 6px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .icon-btn:hover { background: var(--bg-hover); border-color: var(--accent); }
+        .icon-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+        .style-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            padding-top: 6px;
+            border-top: 1px solid rgba(148, 163, 184, 0.14);
+        }
+        .style-grid .full { grid-column: 1 / -1; }
+        .slider-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+        .mini-check {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        /* Sidebar Footer */
+        .sidebar-footer {
+            padding: 8px 14px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .footer-btn {
+            background: transparent;
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 3px 8px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .footer-btn:hover { color: var(--text); border-color: var(--accent); }
+
+        /* Floating Legend */
+        #legend-box {
+            position: absolute;
+            right: 12px;
+            bottom: 34px;
+            max-width: 260px;
+            background: var(--bg-panel);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 10px 12px;
+            z-index: 900;
+            display: none;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+        }
+        #legend-box h4 {
+            margin: 0 0 6px;
+            font-size: 12px;
+            color: var(--text);
+            word-break: break-word;
+        }
+        .legend-sub { font-size: 10.5px; color: var(--text-muted); margin-bottom: 6px; }
+        .legend-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 11px;
+            margin-bottom: 3px;
+        }
+        .legend-swatch {
+            width: 14px;
+            height: 12px;
+            border-radius: 2px;
+            flex-shrink: 0;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        /* Status Bar */
+        #status-pill {
+            position: absolute;
+            top: 12px;
+            right: 52px;
+            z-index: 950;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 11.5px;
+            color: var(--text);
+            display: none;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+        }
+        .spinner {
+            width: 12px;
+            height: 12px;
+            border: 2px solid rgba(56,189,248,0.3);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Log Terminal */
+        #log-terminal {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 210px;
+            background: rgba(2, 6, 23, 0.95);
+            color: #4ade80;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+            z-index: 2000;
+            display: none;
+            flex-direction: column;
+            border-top: 1px solid var(--border);
+        }
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 12px;
+            background: rgba(30, 41, 59, 0.8);
+            border-bottom: 1px solid var(--border);
+        }
+        #log-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 12px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        /* Attribute Table Modal */
+        #table-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.72);
+            backdrop-filter: blur(4px);
+            z-index: 3000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-box {
+            background: #0f172a;
+            border: 1px solid var(--border);
+            width: 92%;
+            height: 84%;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            padding: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+        }
+        .modal-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+        .modal-head h3 { margin: 0; font-size: 15px; flex: 1; }
+        .modal-head input { max-width: 260px; }
+        .btn-primary {
+            background: var(--accent);
+            color: #0f172a;
+            border: none;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-primary:hover { background: var(--accent-hover); }
+        .btn-close {
+            background: #ef4444;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        #modal-stats {
+            font-size: 11.5px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+        #modal-table-wrap {
+            flex: 1;
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+        table.attr-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            text-align: left;
+        }
+        table.attr-table thead th {
+            position: sticky;
+            top: 0;
+            background: #1e293b;
+            color: var(--text);
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border);
+            cursor: pointer;
+            white-space: nowrap;
+            user-select: none;
+        }
+        table.attr-table thead th:hover { background: #334155; }
+        table.attr-table tbody td {
+            padding: 6px 10px;
+            border-bottom: 1px solid rgba(148,163,184,0.12);
+            white-space: nowrap;
+        }
+        table.attr-table tbody tr:nth-child(even) { background: rgba(30, 41, 59, 0.35); }
+        table.attr-table tbody tr:hover { background: rgba(56, 189, 248, 0.14); }
+
+        /* MapLibre Popup Overrides */
+        .maplibregl-popup-content {
+            background: #0f172a !important;
+            color: #f1f5f9 !important;
+            border: 1px solid rgba(148,163,184,0.3);
+            border-radius: 8px !important;
+            padding: 10px 12px !important;
+            max-width: 340px !important;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5) !important;
+        }
+        .maplibregl-popup-tip { border-top-color: #0f172a !important; }
+        .maplibregl-popup-close-button { color: #94a3b8 !important; font-size: 16px; }
+        .popup-scroll { max-height: 280px; overflow-y: auto; font-size: 12px; }
+        .popup-layer-title {
+            font-weight: 700;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 4px;
+            margin: 6px 0 4px;
+            font-size: 12.5px;
+        }
+        .popup-kv { display: flex; justify-content: space-between; gap: 10px; padding: 1.5px 0; }
+        .popup-kv span:first-child { color: var(--text-muted); }
+        .popup-kv span:last-child { font-weight: 600; text-align: right; word-break: break-word; }
+
+        /* Fullscreen drop overlay */
+        #drop-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(14, 165, 233, 0.2);
+            border: 4px dashed var(--accent);
+            z-index: 4000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: 700;
+            color: #fff;
+            pointer-events: none;
+        }
     </style>
 </head>
 <body>
-    <div id="controls">
-        <h3 style="margin-top:0;">📚 Gerenciador de Mapas</h3>
-        <p style="font-size:13px; color:#555;">Faça o upload das suas camadas. Você pode organizá-las mudando a ordem (botões ⬆️/⬇️) para decidir qual mapa fica por cima.</p>
-        
-        <input type="file" id="fileInput" accept=".gpkg" />
-
-        <div id="layer-manager">
-            <!-- Layers will be injected here -->
-        </div>
-    </div>
-
     <div id="map"></div>
+    <div id="drop-overlay">Solte seus arquivos .gpkg ou .geojson aqui</div>
 
-    <div id="log-terminal" style="position: absolute; bottom: 0; left: 0; width: 100vw; height: 250px; background: rgba(0,0,0,0.85); color: #0f0; font-family: monospace; overflow-y: scroll; z-index: 2000; padding: 10px; box-sizing: border-box; display: none;">
-        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #444; padding-bottom: 5px; margin-bottom: 5px;">
-            <h4 style="margin: 0; color: #fff;">Terminal / Logs</h4>
-            <button onclick="document.getElementById('log-terminal').style.display='none'" style="background:#444; color:white; border:none; padding:2px 8px; cursor:pointer;">Fechar</button>
+    <button id="toggle-sidebar" title="Mostrar/Ocultar painel">☰</button>
+
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <h1>🗺️ GeoPackage Viewer <span class="badge">WebGL</span></h1>
+            <p class="sidebar-sub">MapLibre GL JS + SQLite WASM • 100% client-side (50k+ polígonos)</p>
         </div>
-        <div id="log-content" style="white-space: pre-wrap; word-wrap: break-word;"></div>
-    </div>
 
-    <!-- Tabela Modal (Escondido por padrão) -->
-    <div id="table-modal" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.6); z-index:3000; align-items:center; justify-content:center;">
-        <div style="background:white; width: 90%; height: 80%; border-radius: 8px; display:flex; flex-direction:column; padding: 20px; box-sizing:border-box; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
-            <div style="text-align:right; margin-bottom: 10px;">
-                <button onclick="document.getElementById('table-modal').style.display='none'" style="padding: 8px 15px; cursor:pointer; background: #e74c3c; color: white; border: none; border-radius: 4px; font-weight: bold;">Fechar (X)</button>
+        <div class="sidebar-body">
+            <div id="dropzone" onclick="document.getElementById('fileInput').click()">
+                <strong>+ Carregar .gpkg ou .geojson</strong>
+                <span>Clique ou arraste múltiplos arquivos (suporta multi-tabelas)</span>
+                <input type="file" id="fileInput" accept=".gpkg,.geojson,.json" multiple />
             </div>
-            <div id="modal-content" style="flex-grow:1; overflow:auto; background: #fafafa; border: 1px solid #ddd; padding: 10px;"></div>
+
+            <div class="control-row">
+                <label for="basemapSelect">Mapa base:</label>
+                <select id="basemapSelect">
+                    <option value="dark">Carto Dark Matter</option>
+                    <option value="light">Carto Positron Light</option>
+                    <option value="osm">OpenStreetMap</option>
+                    <option value="satellite">Esri Satélite</option>
+                </select>
+            </div>
+
+            <div class="section-title">
+                <span>Camadas Ativas</span>
+                <span id="layer-count">0 camadas</span>
+            </div>
+
+            <div id="layer-manager">
+                <div class="empty-state">
+                    Nenhuma camada carregada.<br/>
+                    Carregue um <code>.gpkg</code> ou <code>.geojson</code> acima para iniciar.
+                </div>
+            </div>
+        </div>
+
+        <div class="sidebar-footer">
+            <span id="coord-readout">Lon: — | Lat: —</span>
+            <button class="footer-btn" onclick="toggleTerminal()">&gt;_ Logs</button>
+        </div>
+    </aside>
+
+    <div id="status-pill"><div class="spinner"></div><span id="status-text">Carregando...</span></div>
+
+    <div id="legend-box"></div>
+
+    <div id="log-terminal">
+        <div class="log-header">
+            <strong style="color:#fff;">Terminal / Logs</strong>
+            <div style="display:flex; gap:6px;">
+                <button class="footer-btn" onclick="document.getElementById('log-content').innerHTML=''">Limpar</button>
+                <button class="footer-btn" onclick="toggleTerminal()">Fechar</button>
+            </div>
+        </div>
+        <div id="log-content"></div>
+    </div>
+
+    <div id="table-modal">
+        <div class="modal-box">
+            <div class="modal-head">
+                <h3 id="modal-title">Tabela de Atributos</h3>
+                <input type="text" id="table-search" placeholder="Filtrar registros..." />
+                <button class="btn-primary" id="btn-export-csv">Exportar CSV</button>
+                <button class="btn-close" onclick="closeTableModal()">Fechar (X)</button>
+            </div>
+            <div id="modal-stats"></div>
+            <div id="modal-table-wrap"></div>
         </div>
     </div>
 
-    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-    <script src="https://unpkg.com/@ngageoint/geopackage@4.2.1/dist/sql-wasm.js"></script>
-    <script src="https://unpkg.com/@ngageoint/geopackage@4.2.1/dist/geopackage.min.js"></script>
-    <script src="https://unpkg.com/@ngageoint/leaflet-geopackage/dist/leaflet-geopackage.min.js"></script>
-    
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+
     <script>
-        // --- Configuração do Terminal de Erros ---
+        // =====================================================================
+        // 1. Logging & UI Helpers
+        // =====================================================================
         const logContent = document.getElementById('log-content');
         const logTerminal = document.getElementById('log-terminal');
-        const oldLog = console.log;
-        const oldError = console.error;
+        const statusPill = document.getElementById('status-pill');
+        const statusText = document.getElementById('status-text');
 
-        function printToTerminal(msg, color) {
-            logTerminal.style.display = 'block';
+        function logMsg(msg, type = 'info') {
+            const colors = { info: '#4ade80', warn: '#facc15', error: '#f87171' };
+            const ts = new Date().toLocaleTimeString();
             const span = document.createElement('span');
-            span.style.color = color;
-            span.innerText = msg + '\n';
+            span.style.color = colors[type] || '#4ade80';
+            span.textContent = `[${ts}] ${msg}\n`;
             logContent.appendChild(span);
-            logTerminal.scrollTop = logTerminal.scrollHeight;
+            logContent.scrollTop = logContent.scrollHeight;
+            if (type === 'error') logTerminal.style.display = 'flex';
+        }
+        function toggleTerminal() {
+            logTerminal.style.display = logTerminal.style.display === 'flex' ? 'none' : 'flex';
+        }
+        function setStatus(msg) {
+            if (!msg) { statusPill.style.display = 'none'; return; }
+            statusText.textContent = msg;
+            statusPill.style.display = 'flex';
         }
 
-        function formatLogOutput(args) {
-            return args.map(a => {
-                if (a instanceof Error) return a.stack || a.message;
-                if (typeof a === 'object') {
-                    try { return JSON.stringify(a, Object.getOwnPropertyNames(a), 2); }
-                    catch(e) { return String(a); }
-                }
-                return String(a);
-            }).join(' ');
-        }
+        window.addEventListener('error', e => logMsg(`Erro: ${e.message}`, 'error'));
+        window.addEventListener('unhandledrejection', e => logMsg(`Promise rejeitada: ${e.reason}`, 'error'));
 
-        console.log = function(...args) {
-            oldLog(...args);
-            printToTerminal(formatLogOutput(args), '#0f0');
+        document.getElementById('toggle-sidebar').onclick = () => {
+            document.getElementById('sidebar').classList.toggle('collapsed');
+            document.getElementById('toggle-sidebar').classList.toggle('collapsed');
         };
 
-        console.error = function(...args) {
-            oldError(...args);
-            printToTerminal(formatLogOutput(args), '#ff4444');
+        // =====================================================================
+        // 2. Color Palettes & Statistical Breaks
+        // =====================================================================
+        const SOLID_COLORS = ['#38bdf8', '#f472b6', '#4ade80', '#fb923c', '#a78bfa', '#facc15', '#2dd4bf', '#f87171'];
+        const PALETTES = {
+            viridis: ['#440154', '#414487', '#2a788e', '#22a884', '#7ad151', '#fde725'],
+            inferno: ['#1b0c41', '#56106e', '#8c2981', '#cb4149', '#f78410', '#fcffa4'],
+            blues:   ['#eff6ff', '#bfdbfe', '#60a5fa', '#2563eb', '#1d4ed8', '#1e3a8a'],
+            rdylgn:  ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
+            cat:     ['#38bdf8', '#f97316', '#22c55e', '#e879f9', '#facc15', '#ef4444', '#14b8a6', '#818cf8', '#fb7185', '#a3e635']
         };
+        const NULL_COLOR = '#475569';
 
-        window.onerror = function(message, source, lineno, colno, error) {
-            console.error(error || message);
-            return false;
-        };
-
-        window.addEventListener('unhandledrejection', function(event) {
-            console.error('Unhandled Promise Rejection:', event.reason);
-        });
-        // -----------------------------------------
-
-        // Configuração do motor SQL NGA
-        const wasmPath = 'https://unpkg.com/@ngageoint/geopackage@4.2.1/dist/';
-        window.config = { locateFile: filename => wasmPath + filename };
-        if (window.GeoPackage && window.GeoPackage.setSqljsWasmLocateFile) {
-            window.GeoPackage.setSqljsWasmLocateFile(filename => wasmPath + filename);
-        }
-
-        // Inicializa mapa
-        var map = L.map('map').setView([-23.5505, -46.6333], 6);
-
-        // Mapa base (sempre no fundo, zIndex baixo)
-        map.createPane('baseMapPane');
-        map.getPane('baseMapPane').style.zIndex = 200;
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '© OpenStreetMap',
-            pane: 'baseMapPane'
-        }).addTo(map);
-
-        function getRandomColor() {
-            var letters = '0123456789ABCDEF';
-            var color = '#';
-            for (var i = 0; i < 6; i++) {
-                color += letters[Math.floor(Math.random() * 16)];
+        // =====================================================================
+        // 3. Fast Pure-JS OGC GeoPackage Binary (GPKG-WKB) -> GeoJSON Parser
+        // =====================================================================
+        let sqlPromise = null;
+        function getSQL() {
+            if (!sqlPromise) {
+                sqlPromise = initSqlJs({
+                    locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+                });
             }
-            return color;
+            return sqlPromise;
         }
 
-        // Estado das Camadas Customizadas
-        let activeLayers = [];
-        let paneCounter = 400; // Leaflet overlay panes geralmente começam em 400
+        function parseGpkgGeometry(bytes) {
+            if (!bytes || bytes.length < 8) return null;
+            // Verify GeoPackage magic 'GP' (0x47, 0x50)
+            if (bytes[0] !== 0x47 || bytes[1] !== 0x50) return null;
+            const flags = bytes[3];
+            const isEmpty = (flags >> 4) & 1;
+            if (isEmpty) return null;
+            const envCode = (flags >> 1) & 0x07;
+            const envBytes = [0, 32, 48, 48, 64][envCode] || 0;
+            const wkbOffset = 8 + envBytes;
+            if (wkbOffset >= bytes.length) return null;
 
-        function updateZIndexes() {
-            // A camada no índice 0 do array fica mais ao fundo.
-            // A camada no último índice do array fica mais acima.
-            activeLayers.forEach((item, index) => {
-                const paneName = item.paneName;
-                const pane = map.getPane(paneName);
-                if (pane) {
-                    pane.style.zIndex = 400 + index;
+            const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            const state = { off: wkbOffset };
+            return readWkb(dv, state);
+        }
+
+        function readWkb(dv, st) {
+            const le = dv.getUint8(st.off) === 1;
+            st.off += 1;
+            let rawType = dv.getUint32(st.off, le);
+            st.off += 4;
+
+            // Handle ISO Z/M/ZM and EWKB flags
+            let hasZ = false, hasM = false, hasSRID = false;
+            if (rawType & 0x20000000) { hasSRID = true; rawType &= ~0x20000000; }
+            if (rawType & 0x80000000) { hasZ = true; rawType &= ~0x80000000; }
+            if (rawType & 0x40000000) { hasM = true; rawType &= ~0x40000000; }
+            if (hasSRID) st.off += 4;
+
+            let dims = 2;
+            if (rawType >= 3000) { dims = 4; rawType -= 3000; }
+            else if (rawType >= 2000) { dims = 3; rawType -= 2000; }
+            else if (rawType >= 1000) { dims = 3; rawType -= 1000; }
+            else { dims = 2 + (hasZ ? 1 : 0) + (hasM ? 1 : 0); }
+
+            const readPt = () => {
+                const x = dv.getFloat64(st.off, le);
+                const y = dv.getFloat64(st.off + 8, le);
+                st.off += dims * 8;
+                return [x, y];
+            };
+            const readRing = () => {
+                const n = dv.getUint32(st.off, le);
+                st.off += 4;
+                const pts = new Array(n);
+                for (let i = 0; i < n; i++) pts[i] = readPt();
+                return pts;
+            };
+
+            switch (rawType) {
+                case 1: return { type: 'Point', coordinates: readPt() };
+                case 2: return { type: 'LineString', coordinates: readRing() };
+                case 3: {
+                    const nRings = dv.getUint32(st.off, le);
+                    st.off += 4;
+                    const rings = new Array(nRings);
+                    for (let i = 0; i < nRings; i++) rings[i] = readRing();
+                    return { type: 'Polygon', coordinates: rings };
                 }
-            });
+                case 4: {
+                    const n = dv.getUint32(st.off, le);
+                    st.off += 4;
+                    const coords = new Array(n);
+                    for (let i = 0; i < n; i++) coords[i] = readWkb(dv, st).coordinates;
+                    return { type: 'MultiPoint', coordinates: coords };
+                }
+                case 5: {
+                    const n = dv.getUint32(st.off, le);
+                    st.off += 4;
+                    const coords = new Array(n);
+                    for (let i = 0; i < n; i++) coords[i] = readWkb(dv, st).coordinates;
+                    return { type: 'MultiLineString', coordinates: coords };
+                }
+                case 6: {
+                    const n = dv.getUint32(st.off, le);
+                    st.off += 4;
+                    const coords = new Array(n);
+                    for (let i = 0; i < n; i++) coords[i] = readWkb(dv, st).coordinates;
+                    return { type: 'MultiPolygon', coordinates: coords };
+                }
+                case 7: {
+                    const n = dv.getUint32(st.off, le);
+                    st.off += 4;
+                    const geoms = new Array(n);
+                    for (let i = 0; i < n; i++) geoms[i] = readWkb(dv, st);
+                    return { type: 'GeometryCollection', geometries: geoms };
+                }
+                default: return null;
+            }
         }
 
-        // Função para construir e mostrar a tabela HTML na tela
-        function showTableModal(layerItem) {
-            const data = layerItem.featureData;
-            if (!data || data.length === 0) {
-                alert("Sem dados tabulares disponíveis para esta camada.");
+        function updateBbox(geom, bb) {
+            if (!geom) return;
+            const scan = c => {
+                if (typeof c[0] === 'number') {
+                    if (c[0] < bb[0]) bb[0] = c[0];
+                    if (c[1] < bb[1]) bb[1] = c[1];
+                    if (c[0] > bb[2]) bb[2] = c[0];
+                    if (c[1] > bb[3]) bb[3] = c[1];
+                } else {
+                    for (let i = 0; i < c.length; i++) scan(c[i]);
+                }
+            };
+            if (geom.type === 'GeometryCollection') geom.geometries.forEach(g => updateBbox(g, bb));
+            else if (geom.coordinates) scan(geom.coordinates);
+        }
+
+        // =====================================================================
+        // 4. MapLibre GL JS Initialization & Basemaps
+        // =====================================================================
+        const BASEMAPS = {
+            dark: {
+                tiles: ['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png', 'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'],
+                attribution: '© OpenStreetMap © CARTO'
+            },
+            light: {
+                tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png', 'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png'],
+                attribution: '© OpenStreetMap © CARTO'
+            },
+            osm: {
+                tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+                attribution: '© OpenStreetMap contributors'
+            },
+            satellite: {
+                tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+                attribution: 'Tiles © Esri'
+            }
+        };
+
+        const map = new maplibregl.Map({
+            container: 'map',
+            style: {
+                version: 8,
+                sources: {
+                    basemap: { type: 'raster', tiles: BASEMAPS.dark.tiles, tileSize: 256, attribution: BASEMAPS.dark.attribution }
+                },
+                layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap' }]
+            },
+            center: [-46.6333, -23.5505],
+            zoom: 7,
+            maxPitch: 60
+        });
+        map.addControl(new maplibregl.NavigationControl(), 'top-right');
+        map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-right');
+
+        map.on('mousemove', e => {
+            document.getElementById('coord-readout').textContent =
+                `Lon: ${e.lngLat.lng.toFixed(4)} | Lat: ${e.lngLat.lat.toFixed(4)}`;
+        });
+
+        document.getElementById('basemapSelect').onchange = e => {
+            const bm = BASEMAPS[e.target.value];
+            const src = map.getSource('basemap');
+            if (src) {
+                map.removeLayer('basemap-layer');
+                map.removeSource('basemap');
+            }
+            map.addSource('basemap', { type: 'raster', tiles: bm.tiles, tileSize: 256, attribution: bm.attribution });
+            const firstLayer = activeLayers.length > 0 ? activeLayers[0].layerIds[0] : undefined;
+            map.addLayer({ id: 'basemap-layer', type: 'raster', source: 'basemap' }, firstLayer);
+        };
+
+        // =====================================================================
+        // 5. Layer State, Choropleth Styling & Z-Order Engine
+        // =====================================================================
+        let activeLayers = []; // index 0 = bottom, last = top
+        let layerSeq = 1;
+
+        function analyzeColumns(features) {
+            const cols = new Map();
+            const sampleN = Math.min(features.length, 3000);
+            const step = Math.max(1, Math.floor(features.length / sampleN));
+            for (let i = 0; i < features.length; i += step) {
+                const props = features[i].properties;
+                if (!props) continue;
+                for (const k of Object.keys(props)) {
+                    let st = cols.get(k);
+                    if (!st) { st = { numCount: 0, strCount: 0, uniq: new Set() }; cols.set(k, st); }
+                    const v = props[k];
+                    if (v === null || v === undefined || v === '') continue;
+                    if (typeof v === 'number' && Number.isFinite(v)) {
+                        st.numCount++;
+                        if (st.uniq.size < 25) st.uniq.add(v);
+                    } else if (typeof v === 'boolean') {
+                        st.strCount++;
+                        if (st.uniq.size < 25) st.uniq.add(String(v));
+                    } else {
+                        st.strCount++;
+                        if (st.uniq.size < 25) st.uniq.add(String(v));
+                    }
+                }
+            }
+            const out = [];
+            for (const [name, st] of cols.entries()) {
+                const isNumeric = st.numCount > st.strCount && st.numCount > 0;
+                const isLowCard = st.uniq.size > 0 && st.uniq.size <= 12;
+                out.push({ name, type: isNumeric ? (isLowCard ? 'num_cat' : 'numeric') : 'categorical', uniqCount: st.uniq.size });
+            }
+            return out;
+        }
+
+        function computeChoropleth(item, field, paletteKey) {
+            const features = item.geojson.features;
+            if (!field || field === '__solid__') {
+                return { expr: item.color, legend: null };
+            }
+            const colMeta = item.columns.find(c => c.name === field);
+            const palette = PALETTES[paletteKey] || PALETTES.viridis;
+
+            // Gather non-null values
+            const nums = [];
+            const catCounts = new Map();
+            for (let i = 0; i < features.length; i++) {
+                const v = features[i].properties?.[field];
+                if (v === null || v === undefined || v === '') continue;
+                if (typeof v === 'number' && Number.isFinite(v)) {
+                    nums.push(v);
+                }
+                const key = String(v);
+                catCounts.set(key, (catCounts.get(key) || 0) + 1);
+            }
+
+            // Categorical mode (strings, booleans, or <=10 discrete integers like TYPOLOG / NAT_UCS)
+            const useCategorical =
+                paletteKey === 'cat' ||
+                (colMeta && colMeta.type === 'categorical') ||
+                (colMeta && colMeta.type === 'num_cat' && catCounts.size <= 10);
+
+            if (useCategorical) {
+                const cats = Array.from(catCounts.entries())
+                    .sort((a, b) => {
+                        const na = Number(a[0]), nb = Number(b[0]);
+                        if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+                        return b[1] - a[1];
+                    })
+                    .slice(0, 12);
+                const catColors = PALETTES.cat;
+                const matchExpr = ['match', ['to-string', ['coalesce', ['get', field], '__NULL__']]];
+                const legendItems = [];
+                cats.forEach(([k, cnt], idx) => {
+                    const col = catColors[idx % catColors.length];
+                    matchExpr.push(k, col);
+                    legendItems.push({ color: col, label: `${k} (${cnt.toLocaleString()})` });
+                });
+                matchExpr.push(NULL_COLOR);
+                return {
+                    expr: matchExpr,
+                    legend: { title: `${item.name} — ${field}`, subtitle: 'Categórico', items: legendItems }
+                };
+            }
+
+            // Numeric Quantile mode
+            if (nums.length === 0) return { expr: NULL_COLOR, legend: null };
+            nums.sort((a, b) => a - b);
+            const k = palette.length;
+            const breaks = [];
+            for (let i = 1; i < k; i++) {
+                const q = nums[Math.min(nums.length - 1, Math.floor((i / k) * nums.length))];
+                if (breaks.length === 0 || q > breaks[breaks.length - 1]) breaks.push(q);
+            }
+            const fmt = n => Math.abs(n) >= 1000 ? n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+                : (Number.isInteger(n) ? String(n) : n.toFixed(2));
+
+            if (breaks.length === 0) {
+                return {
+                    expr: ['case', ['==', ['get', field], null], NULL_COLOR, palette[Math.floor(k / 2)]],
+                    legend: { title: `${item.name} — ${field}`, subtitle: 'Valor constante', items: [{ color: palette[Math.floor(k / 2)], label: fmt(nums[0]) }] }
+                };
+            }
+
+            const stepExpr = ['step', ['to-number', ['get', field]], palette[0]];
+            const legendItems = [{ color: palette[0], label: `${fmt(nums[0])} – ${fmt(breaks[0])}` }];
+            for (let i = 0; i < breaks.length; i++) {
+                const col = palette[Math.min(i + 1, palette.length - 1)];
+                stepExpr.push(breaks[i], col);
+                const nextVal = i + 1 < breaks.length ? breaks[i + 1] : nums[nums.length - 1];
+                legendItems.push({ color: col, label: `${fmt(breaks[i])} – ${fmt(nextVal)}` });
+            }
+            const expr = ['case', ['==', ['get', field], null], NULL_COLOR, stepExpr];
+            legendItems.push({ color: NULL_COLOR, label: 'Sem dado / Nulo' });
+            return {
+                expr,
+                legend: { title: `${item.name} — ${field}`, subtitle: `Quantis (${nums.length.toLocaleString()} feições válidas)`, items: legendItems }
+            };
+        }
+
+        function applyLayerStyle(item) {
+            const { expr, legend } = computeChoropleth(item, item.styleField, item.palette);
+            item.legend = legend;
+            const fillId = `${item.id}-fill`;
+            const lineId = `${item.id}-line`;
+            const ptId = `${item.id}-pt`;
+            if (map.getLayer(fillId)) {
+                map.setPaintProperty(fillId, 'fill-color', expr);
+                map.setPaintProperty(fillId, 'fill-opacity', item.opacity);
+            }
+            if (map.getLayer(lineId)) {
+                map.setPaintProperty(lineId, 'line-color', item.hasPolygons ? 'rgba(15, 23, 42, 0.55)' : expr);
+                map.setPaintProperty(lineId, 'line-opacity', item.showOutline ? Math.min(1, item.opacity + 0.15) : 0);
+            }
+            if (map.getLayer(ptId)) {
+                map.setPaintProperty(ptId, 'circle-color', expr);
+                map.setPaintProperty(ptId, 'circle-opacity', item.opacity);
+            }
+            updateLegend();
+        }
+
+        function updateLegend() {
+            const box = document.getElementById('legend-box');
+            // Show legend for the top-most visible thematic layer
+            const topThematic = [...activeLayers].reverse().find(l => l.visible && l.legend);
+            if (!topThematic) {
+                box.style.display = 'none';
                 return;
             }
-            
-            // Pega as chaves (colunas) escaneando todos os objetos (alguns podem ter colunas a mais)
-            let columns = new Set();
-            data.forEach(row => Object.keys(row).forEach(k => columns.add(k)));
-            const colsArr = Array.from(columns);
-            
-            let html = '<table border="1" style="width:100%; border-collapse: collapse; font-family: sans-serif; font-size: 13px; text-align: left;">';
-            html += '<thead style="background:#2c3e50; color: white; position:sticky; top:0;"><tr>';
-            colsArr.forEach(col => html += `<th style="padding:8px; border: 1px solid #555;">${col}</th>`);
-            html += '</tr></thead><tbody>';
-            
-            // Vamos limitar a 1000 linhas pra não travar o navegador do usuário caso o shape tenha 50 mil polígonos
-            const limit = Math.min(data.length, 1000);
-            for (let i = 0; i < limit; i++) {
-                // Efeito zebrado (par/ímpar)
-                let bg = i % 2 === 0 ? '#fff' : '#f9f9f9';
-                html += `<tr style="background: ${bg};">`;
-                colsArr.forEach(col => html += `<td style="padding:6px; border: 1px solid #ddd;">${data[i][col] !== undefined && data[i][col] !== null ? data[i][col] : ''}</td>`);
-                html += '</tr>';
+            let html = `<h4>${topThematic.legend.title}</h4>`;
+            html += `<div class="legend-sub">${topThematic.legend.subtitle}</div>`;
+            topThematic.legend.items.forEach(it => {
+                html += `<div class="legend-row"><span class="legend-swatch" style="background:${it.color}"></span><span>${it.label}</span></div>`;
+            });
+            box.innerHTML = html;
+            box.style.display = 'block';
+        }
+
+        function syncZOrder() {
+            // Stack activeLayers from index 0 (bottom) to last (top) above basemap-layer
+            activeLayers.forEach(item => {
+                item.layerIds.forEach(lid => {
+                    if (map.getLayer(lid)) map.moveLayer(lid);
+                });
+            });
+            updateLegend();
+        }
+
+        function addGeoJsonLayer(name, geojson, bbox) {
+            const id = `lyr-${layerSeq++}`;
+            const color = SOLID_COLORS[(layerSeq - 2) % SOLID_COLORS.length];
+            const features = geojson.features || [];
+            if (features.length === 0) {
+                logMsg(`Camada "${name}" não possui feições válidas.`, 'warn');
+                return;
             }
-            html += '</tbody></table>';
-            
-            if (data.length > 1000) {
-                html += `<p style="text-align:center; padding: 15px; color: #555;"><em>Exibindo as primeiras 1.000 feições de um total de ${data.length} registradas no arquivo.</em></p>`;
+
+            let hasPolygons = false, hasLines = false, hasPoints = false;
+            for (let i = 0; i < Math.min(features.length, 500); i++) {
+                const t = features[i].geometry?.type || '';
+                if (t.includes('Polygon')) hasPolygons = true;
+                else if (t.includes('Line')) hasLines = true;
+                else if (t.includes('Point')) hasPoints = true;
             }
-            
-            document.getElementById('modal-content').innerHTML = `<h3 style="margin-top:0;">Tabela de Atributos: ${layerItem.name}</h3>` + html;
-            document.getElementById('table-modal').style.display = 'flex';
+
+            // Detect non-geographic projected CRS (e.g. UTM meters)
+            if (bbox && (Math.abs(bbox[0]) > 180 || Math.abs(bbox[2]) > 180 || Math.abs(bbox[1]) > 90 || Math.abs(bbox[3]) > 90)) {
+                logMsg(`AVISO: "${name}" parece estar em coordenadas projetadas (ex.: UTM) fora de EPSG:4326/4674. Reprojete para WGS84/SIRGAS 2000 para visualizar corretamente.`, 'warn');
+            }
+
+            map.addSource(id, { type: 'geojson', data: geojson, generateId: true });
+            const layerIds = [];
+            const outlineDefault = features.length <= 5000;
+
+            if (hasPolygons) {
+                const fillId = `${id}-fill`;
+                const lineId = `${id}-line`;
+                map.addLayer({
+                    id: fillId,
+                    type: 'fill',
+                    source: id,
+                    filter: ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
+                    paint: { 'fill-color': color, 'fill-opacity': 0.72 }
+                });
+                map.addLayer({
+                    id: lineId,
+                    type: 'line',
+                    source: id,
+                    filter: ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
+                    paint: { 'line-color': 'rgba(15, 23, 42, 0.55)', 'line-width': 0.8, 'line-opacity': outlineDefault ? 0.85 : 0 }
+                });
+                layerIds.push(fillId, lineId);
+            }
+            if (hasLines) {
+                const lineId = `${id}-line`;
+                if (!layerIds.includes(lineId)) {
+                    map.addLayer({
+                        id: lineId,
+                        type: 'line',
+                        source: id,
+                        filter: ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]],
+                        paint: { 'line-color': color, 'line-width': 2, 'line-opacity': 0.85 }
+                    });
+                    layerIds.push(lineId);
+                }
+            }
+            if (hasPoints) {
+                const ptId = `${id}-pt`;
+                map.addLayer({
+                    id: ptId,
+                    type: 'circle',
+                    source: id,
+                    filter: ['in', ['geometry-type'], ['literal', ['Point', 'MultiPoint']]],
+                    paint: {
+                        'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 2.5, 12, 6],
+                        'circle-color': color,
+                        'circle-stroke-width': 0.6,
+                        'circle-stroke-color': '#0f172a',
+                        'circle-opacity': 0.8
+                    }
+                });
+                layerIds.push(ptId);
+            }
+
+            const columns = analyzeColumns(features);
+            const item = {
+                id,
+                name,
+                color,
+                geojson,
+                bbox,
+                columns,
+                layerIds,
+                hasPolygons,
+                visible: true,
+                opacity: 0.72,
+                showOutline: outlineDefault,
+                styleField: '__solid__',
+                palette: 'viridis',
+                legend: null
+            };
+            activeLayers.push(item);
+            syncZOrder();
+            renderLayerManager();
+
+            if (bbox && isFinite(bbox[0]) && Math.abs(bbox[0]) <= 180 && Math.abs(bbox[1]) <= 90) {
+                map.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], { padding: 40, duration: 700 });
+            }
+            logMsg(`Camada "${name}" renderizada via WebGL (${features.length.toLocaleString()} feições, ${columns.length} colunas).`);
+        }
+
+        function removeLayer(item) {
+            item.layerIds.forEach(lid => { if (map.getLayer(lid)) map.removeLayer(lid); });
+            if (map.getSource(item.id)) map.removeSource(item.id);
+            activeLayers = activeLayers.filter(l => l.id !== item.id);
+            renderLayerManager();
+            updateLegend();
         }
 
         function renderLayerManager() {
             const container = document.getElementById('layer-manager');
-            container.innerHTML = ''; // Limpa
+            document.getElementById('layer-count').textContent = `${activeLayers.length} ${activeLayers.length === 1 ? 'camada' : 'camadas'}`;
+            if (activeLayers.length === 0) {
+                container.innerHTML = '<div class="empty-state">Nenhuma camada carregada.<br/>Carregue um <code>.gpkg</code> ou <code>.geojson</code> acima para iniciar.</div>';
+                return;
+            }
+            container.innerHTML = '';
 
-            // Renderiza do topo para a base (inverte o array para exibir a camada de cima no topo da lista)
-            [...activeLayers].reverse().forEach((item) => {
-                const actualIndex = activeLayers.indexOf(item);
+            [...activeLayers].reverse().forEach(item => {
+                const idx = activeLayers.indexOf(item);
+                const card = document.createElement('div');
+                card.className = 'layer-card';
 
-                const div = document.createElement('div');
-                div.className = 'layer-item';
+                // Top row
+                const top = document.createElement('div');
+                top.className = 'layer-top';
 
-                // Checkbox de Visibilidade
-                const checkbox = document.createElement('input');
-                checkbox.type = 'checkbox';
-                checkbox.checked = item.visible;
-                checkbox.id = 'chk-' + item.id;
-                checkbox.onchange = function() {
-                    item.visible = this.checked;
-                    if (item.visible) {
-                        map.addLayer(item.leafletLayer);
-                    } else {
-                        map.removeLayer(item.leafletLayer);
-                    }
+                const chk = document.createElement('input');
+                chk.type = 'checkbox';
+                chk.checked = item.visible;
+                chk.onchange = () => {
+                    item.visible = chk.checked;
+                    const vis = item.visible ? 'visible' : 'none';
+                    item.layerIds.forEach(lid => map.setLayoutProperty(lid, 'visibility', vis));
+                    updateLegend();
                 };
 
-                // Label com cor
-                const label = document.createElement('label');
-                label.htmlFor = 'chk-' + item.id;
-                label.innerHTML = `<span class="color-box" style="background:${item.color};"></span> ${item.name}`;
+                const dot = document.createElement('span');
+                dot.className = 'color-dot';
+                dot.style.background = item.color;
 
-                // Botões de subir e descer
-                const controlsDiv = document.createElement('div');
-                controlsDiv.className = 'layer-controls';
+                const title = document.createElement('span');
+                title.className = 'layer-name';
+                title.textContent = item.name;
+                title.title = item.name;
 
-                const btnUp = document.createElement('button');
-                btnUp.innerHTML = '⬆️';
-                btnUp.title = 'Mover para cima';
-                btnUp.onclick = function() {
-                    if (actualIndex < activeLayers.length - 1) {
-                        // Troca com o próximo (que está acima dele)
-                        const temp = activeLayers[actualIndex + 1];
-                        activeLayers[actualIndex + 1] = activeLayers[actualIndex];
-                        activeLayers[actualIndex] = temp;
-                        updateZIndexes();
-                        renderLayerManager();
-                    }
+                const btns = document.createElement('div');
+                btns.className = 'layer-btns';
+
+                const mkBtn = (txt, tip, fn, cls = '') => {
+                    const b = document.createElement('button');
+                    b.className = `icon-btn ${cls}`;
+                    b.textContent = txt;
+                    b.title = tip;
+                    b.onclick = fn;
+                    return b;
+                };
+                btns.append(
+                    mkBtn('🎯', 'Enquadrar camada', () => {
+                        if (item.bbox && isFinite(item.bbox[0])) {
+                            map.fitBounds([[item.bbox[0], item.bbox[1]], [item.bbox[2], item.bbox[3]]], { padding: 40 });
+                        }
+                    }),
+                    mkBtn('📊', 'Tabela de atributos', () => openTableModal(item)),
+                    mkBtn('⬆️', 'Mover para cima', () => {
+                        if (idx < activeLayers.length - 1) {
+                            [activeLayers[idx], activeLayers[idx + 1]] = [activeLayers[idx + 1], activeLayers[idx]];
+                            syncZOrder();
+                            renderLayerManager();
+                        }
+                    }),
+                    mkBtn('⬇️', 'Mover para baixo', () => {
+                        if (idx > 0) {
+                            [activeLayers[idx], activeLayers[idx - 1]] = [activeLayers[idx - 1], activeLayers[idx]];
+                            syncZOrder();
+                            renderLayerManager();
+                        }
+                    }),
+                    mkBtn('✕', 'Remover camada', () => removeLayer(item), 'danger')
+                );
+
+                top.append(chk, dot, title, btns);
+
+                const meta = document.createElement('div');
+                meta.className = 'layer-meta';
+                meta.innerHTML = `<span>${item.geojson.features.length.toLocaleString()} feições</span><span>${item.columns.length} atributos</span>`;
+
+                // Thematic styling controls
+                const sgrid = document.createElement('div');
+                sgrid.className = 'style-grid';
+
+                const fieldSel = document.createElement('select');
+                fieldSel.className = 'full';
+                fieldSel.title = 'Colorir por atributo (mapa temático)';
+                fieldSel.innerHTML = `<option value="__solid__">Cor única (sem tema)</option>` +
+                    item.columns.map(c => `<option value="${c.name}" ${c.name === item.styleField ? 'selected' : ''}>🎨 ${c.name} (${c.type === 'categorical' ? 'cat' : 'num'})</option>`).join('');
+                fieldSel.onchange = () => {
+                    item.styleField = fieldSel.value;
+                    applyLayerStyle(item);
                 };
 
-                const btnDown = document.createElement('button');
-                btnDown.innerHTML = '⬇️';
-                btnDown.title = 'Mover para baixo';
-                btnDown.onclick = function() {
-                    if (actualIndex > 0) {
-                        // Troca com o anterior (que está abaixo dele)
-                        const temp = activeLayers[actualIndex - 1];
-                        activeLayers[actualIndex - 1] = activeLayers[actualIndex];
-                        activeLayers[actualIndex] = temp;
-                        updateZIndexes();
-                        renderLayerManager();
-                    }
+                const palSel = document.createElement('select');
+                palSel.title = 'Paleta de cores';
+                palSel.innerHTML = [
+                    ['viridis', 'Viridis'],
+                    ['inferno', 'Inferno'],
+                    ['blues', 'Blues'],
+                    ['rdylgn', 'RdYlGn (Diverg.)'],
+                    ['cat', 'Categórica']
+                ].map(([k, l]) => `<option value="${k}" ${k === item.palette ? 'selected' : ''}>${l}</option>`).join('');
+                palSel.onchange = () => {
+                    item.palette = palSel.value;
+                    applyLayerStyle(item);
                 };
 
-                const btnTable = document.createElement('button');
-                btnTable.innerHTML = '📊';
-                btnTable.title = 'Ver Tabela de Atributos';
-                btnTable.onclick = function() {
-                    showTableModal(item);
+                const outLbl = document.createElement('label');
+                outLbl.className = 'mini-check';
+                const outChk = document.createElement('input');
+                outChk.type = 'checkbox';
+                outChk.checked = item.showOutline;
+                outChk.onchange = () => {
+                    item.showOutline = outChk.checked;
+                    applyLayerStyle(item);
                 };
+                outLbl.append(outChk, document.createTextNode('Contorno'));
 
-                controlsDiv.appendChild(btnTable);
-                controlsDiv.appendChild(btnUp);
-                controlsDiv.appendChild(btnDown);
+                const opRow = document.createElement('div');
+                opRow.className = 'slider-row full';
+                const opVal = document.createElement('span');
+                opVal.textContent = `${Math.round(item.opacity * 100)}%`;
+                const opRange = document.createElement('input');
+                opRange.type = 'range';
+                opRange.min = 0.05;
+                opRange.max = 1;
+                opRange.step = 0.05;
+                opRange.value = item.opacity;
+                opRange.oninput = () => {
+                    item.opacity = parseFloat(opRange.value);
+                    opVal.textContent = `${Math.round(item.opacity * 100)}%`;
+                    applyLayerStyle(item);
+                };
+                opRow.append(document.createTextNode('Opacidade:'), opRange, opVal);
 
-                div.appendChild(checkbox);
-                div.appendChild(label);
-                div.appendChild(controlsDiv);
-
-                container.appendChild(div);
+                sgrid.append(fieldSel, palSel, outLbl, opRow);
+                card.append(top, meta, sgrid);
+                container.appendChild(card);
             });
         }
 
-        document.getElementById('fileInput').addEventListener('change', async function(e) {
-            var file = e.target.files[0];
-            if (!file) return;
+        // =====================================================================
+        // 6. Click Popup Inspector (Zero per-feature DOM overhead!)
+        // =====================================================================
+        map.on('click', e => {
+            const queryable = [];
+            [...activeLayers].reverse().forEach(l => {
+                if (!l.visible) return;
+                l.layerIds.forEach(lid => {
+                    if (lid.endsWith('-fill') || lid.endsWith('-pt') || (lid.endsWith('-line') && !l.hasPolygons)) {
+                        queryable.push(lid);
+                    }
+                });
+            });
+            if (queryable.length === 0) return;
 
-            var fileName = file.name;
-            var arrayBuffer = await file.arrayBuffer();
-            var uint8Array = new Uint8Array(arrayBuffer);
-            
-            console.log("Analisando " + fileName + "...");
+            const hits = map.queryRenderedFeatures(e.point, { layers: queryable });
+            if (!hits || hits.length === 0) return;
+
+            // Keep top feature per layer
+            const seenLayers = new Set();
+            let html = '<div class="popup-scroll">';
+            for (const h of hits) {
+                const lyrItem = activeLayers.find(l => l.layerIds.includes(h.layer.id));
+                if (!lyrItem || seenLayers.has(lyrItem.id)) continue;
+                seenLayers.add(lyrItem.id);
+                html += `<div class="popup-layer-title">${lyrItem.name}</div>`;
+                const props = h.properties || {};
+                for (const [k, v] of Object.entries(props)) {
+                    const fmtV = (typeof v === 'number' && !Number.isInteger(v)) ? v.toFixed(3) : (v ?? '');
+                    html += `<div class="popup-kv"><span>${k}</span><span>${fmtV}</span></div>`;
+                }
+            }
+            html += '</div>';
+            new maplibregl.Popup({ maxWidth: '350px' }).setLngLat(e.lngLat).setHTML(html).addTo(map);
+        });
+
+        map.on('mousemove', e => {
+            const queryable = activeLayers.filter(l => l.visible).flatMap(l => l.layerIds);
+            if (queryable.length === 0) { map.getCanvas().style.cursor = ''; return; }
+            const hits = map.queryRenderedFeatures(e.point, { layers: queryable });
+            map.getCanvas().style.cursor = hits.length > 0 ? 'pointer' : '';
+        });
+
+        // =====================================================================
+        // 7. File Loading: .gpkg (Multi-table, single-pass WASM) & .geojson
+        // =====================================================================
+        async function processGeoPackageBuffer(fileName, uint8Array) {
+            const t0 = performance.now();
+            setStatus(`Abrindo SQLite WASM: ${fileName}...`);
+            const SQL = await getSQL();
+            const db = new SQL.Database(uint8Array);
 
             try {
-                var geoPackage = await window.GeoPackage.GeoPackageAPI.open(uint8Array);
-                var featureTables = geoPackage.getFeatureTables();
-                
-                if (featureTables.length === 0) {
-                    alert("GeoPackage vazio ou sem vetores.");
+                const tablesRes = db.exec(
+                    "SELECT c.table_name, g.column_name, c.srs_id FROM gpkg_contents c JOIN gpkg_geometry_columns g ON c.table_name = g.table_name WHERE c.data_type = 'features'"
+                );
+                if (!tablesRes.length || !tablesRes[0].values.length) {
+                    logMsg(`GeoPackage "${fileName}" não contém tabelas vetoriais.`, 'warn');
                     return;
                 }
 
-                var layerName = featureTables[0]; 
-                var randomColor = getRandomColor();
-                var objectUrl = URL.createObjectURL(file);
+                for (const [tableName, geomCol, srsId] of tablesRes[0].values) {
+                    setStatus(`Extraindo "${tableName}" (EPSG:${srsId})...`);
+                    await new Promise(r => setTimeout(r, 15));
 
-                // Array que vai guardar os atributos pra nossa tabela HTML
-                var currentLayerData = [];
+                    const stmt = db.prepare(`SELECT * FROM "${tableName.replace(/"/g, '""')}"`);
+                    const colNames = stmt.getColumnNames();
+                    const geomIdx = colNames.indexOf(geomCol);
+                    const features = [];
+                    const bb = [Infinity, Infinity, -Infinity, -Infinity];
 
-                // Cria um Pane exclusivo para esta camada
-                var paneName = 'pane-' + Date.now();
-                map.createPane(paneName);
-
-                var newLayer = L.geoPackageFeatureLayer([], {
-                    geoPackageUrl: objectUrl,
-                    layerName: layerName,
-                    pane: paneName, // Atribui ao pane criado
-                    style: {
-                        color: "#333",
-                        weight: 1,
-                        opacity: 1,
-                        fillColor: randomColor,
-                        fillOpacity: 0.6
-                    },
-                    onEachFeature: function (feature, layer) {
-                        // Salva os dados brutos pro nosso modal 📊
-                        currentLayerData.push(feature.properties);
-
-                        var popupContent = "<div style='max-height: 250px; overflow-y: auto; font-family:sans-serif;'>";
-                        popupContent += "<h4 style='margin-top:0; border-bottom:1px solid #ccc; padding-bottom:5px;'>" + layerName + "</h4>";
-                        for (var key in feature.properties) {
-                            popupContent += "<b>" + key + "</b>: " + feature.properties[key] + "<br>";
+                    while (stmt.step()) {
+                        const row = stmt.get();
+                        const geom = parseGpkgGeometry(row[geomIdx]);
+                        if (!geom) continue;
+                        updateBbox(geom, bb);
+                        const props = {};
+                        for (let i = 0; i < colNames.length; i++) {
+                            if (i === geomIdx) continue;
+                            props[colNames[i]] = row[i];
                         }
-                        popupContent += "</div>";
-                        layer.bindPopup(popupContent);
+                        features.push({ type: 'Feature', geometry: geom, properties: props });
                     }
-                });
+                    stmt.free();
 
-                newLayer.addTo(map);
-
-                // Registra na nossa engine de gerenciamento customizada
-                activeLayers.push({
-                    id: Date.now(),
-                    name: fileName,
-                    color: randomColor,
-                    leafletLayer: newLayer,
-                    paneName: paneName,
-                    visible: true,
-                    featureData: currentLayerData // Guarda a referência dos dados extraídos
-                });
-
-                updateZIndexes();
-                renderLayerManager();
-
-                console.log("Sucesso! Camada " + layerName + " adicionada.");
-                
-                // Reseta o input para permitir subir o mesmo arquivo de novo se quiser
-                e.target.value = '';
-                
-            } catch (err) {
-                console.error("ERRO COMPLETO:", err);
-                alert("Ocorreu um erro! Olhe o terminal abaixo para ver a mensagem completa.");
+                    const label = tablesRes[0].values.length > 1 ? `${fileName} :: ${tableName}` : tableName;
+                    addGeoJsonLayer(label, { type: 'FeatureCollection', features }, bb);
+                }
+                const dt = ((performance.now() - t0) / 1000).toFixed(2);
+                logMsg(`"${fileName}" processado em ${dt}s (leitura única na RAM).`);
+            } finally {
+                db.close();
             }
+        }
+
+        async function handleFiles(fileList) {
+            for (const file of fileList) {
+                try {
+                    const lower = file.name.toLowerCase();
+                    if (lower.endsWith('.gpkg')) {
+                        setStatus(`Lendo ${file.name} (${(file.size / 1048576).toFixed(1)} MB)...`);
+                        const buf = await file.arrayBuffer();
+                        await processGeoPackageBuffer(file.name, new Uint8Array(buf));
+                    } else if (lower.endsWith('.geojson') || lower.endsWith('.json')) {
+                        setStatus(`Lendo GeoJSON ${file.name}...`);
+                        const text = await file.text();
+                        const gj = JSON.parse(text);
+                        const bb = [Infinity, Infinity, -Infinity, -Infinity];
+                        (gj.features || []).forEach(f => updateBbox(f.geometry, bb));
+                        addGeoJsonLayer(file.name, gj, bb);
+                    } else {
+                        logMsg(`Formato não suportado: ${file.name}`, 'warn');
+                    }
+                } catch (err) {
+                    logMsg(`Erro ao abrir "${file.name}": ${err.message || err}`, 'error');
+                }
+            }
+            setStatus(null);
+        }
+
+        document.getElementById('fileInput').addEventListener('change', e => {
+            if (e.target.files.length) handleFiles(e.target.files);
+            e.target.value = '';
         });
+
+        // Full-page Drag & Drop
+        const dropOverlay = document.getElementById('drop-overlay');
+        window.addEventListener('dragover', e => { e.preventDefault(); dropOverlay.style.display = 'flex'; });
+        window.addEventListener('dragleave', e => { if (e.relatedTarget === null) dropOverlay.style.display = 'none'; });
+        window.addEventListener('drop', e => {
+            e.preventDefault();
+            dropOverlay.style.display = 'none';
+            if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+        });
+
+        // Auto-load via ?file=path/to/file.gpkg (supports multiple comma-separated URLs)
+        map.on('load', async () => {
+            const params = new URLSearchParams(window.location.search);
+            const fileParam = params.get('file');
+            if (!fileParam) return;
+            for (const url of fileParam.split(',').map(s => s.trim()).filter(Boolean)) {
+                try {
+                    setStatus(`Baixando ${url}...`);
+                    const resp = await fetch(url);
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const name = url.split('/').pop();
+                    if (name.toLowerCase().endsWith('.gpkg')) {
+                        const buf = await resp.arrayBuffer();
+                        await processGeoPackageBuffer(name, new Uint8Array(buf));
+                    } else {
+                        const gj = await resp.json();
+                        const bb = [Infinity, Infinity, -Infinity, -Infinity];
+                        (gj.features || []).forEach(f => updateBbox(f.geometry, bb));
+                        addGeoJsonLayer(name, gj, bb);
+                    }
+                } catch (err) {
+                    logMsg(`Falha ao pré-carregar "${url}": ${err.message}`, 'error');
+                }
+            }
+            setStatus(null);
+        });
+
+        // =====================================================================
+        // 8. Attribute Table Modal (Search, Sort & CSV Export)
+        // =====================================================================
+        let modalState = { item: null, cols: [], rows: [], filtered: [], sortCol: null, sortAsc: true };
+
+        function openTableModal(item) {
+            const cols = item.columns.map(c => c.name);
+            const rows = item.geojson.features.map(f => f.properties || {});
+            modalState = { item, cols, rows, filtered: rows, sortCol: null, sortAsc: true };
+            document.getElementById('modal-title').textContent = `📊 ${item.name} (${rows.length.toLocaleString()} registros)`;
+            document.getElementById('table-search').value = '';
+            renderTableModal();
+            document.getElementById('table-modal').style.display = 'flex';
+        }
+        function closeTableModal() {
+            document.getElementById('table-modal').style.display = 'none';
+        }
+
+        document.getElementById('table-search').oninput = e => {
+            const q = e.target.value.trim().toLowerCase();
+            modalState.filtered = !q ? modalState.rows : modalState.rows.filter(r =>
+                modalState.cols.some(c => String(r[c] ?? '').toLowerCase().includes(q))
+            );
+            renderTableModal();
+        };
+
+        document.getElementById('btn-export-csv').onclick = () => {
+            const { cols, filtered, item } = modalState;
+            const esc = v => {
+                const s = v === null || v === undefined ? '' : String(v);
+                return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+            };
+            const lines = [cols.map(esc).join(',')];
+            for (const r of filtered) lines.push(cols.map(c => esc(r[c])).join(','));
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${item.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`;
+            a.click();
+        };
+
+        function renderTableModal() {
+            const { cols, filtered, sortCol, sortAsc } = modalState;
+            const limit = Math.min(filtered.length, 1000);
+            document.getElementById('modal-stats').textContent =
+                `Exibindo ${limit.toLocaleString()} de ${filtered.length.toLocaleString()} registros filtrados (clique no cabeçalho para ordenar).`;
+
+            let html = '<table class="attr-table"><thead><tr>';
+            cols.forEach(c => {
+                const arrow = sortCol === c ? (sortAsc ? ' ▲' : ' ▼') : '';
+                html += `<th data-col="${c}">${c}${arrow}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+            for (let i = 0; i < limit; i++) {
+                const r = filtered[i];
+                html += '<tr>' + cols.map(c => `<td>${r[c] ?? ''}</td>`).join('') + '</tr>';
+            }
+            html += '</tbody></table>';
+            const wrap = document.getElementById('modal-table-wrap');
+            wrap.innerHTML = html;
+
+            wrap.querySelectorAll('th').forEach(th => {
+                th.onclick = () => {
+                    const c = th.dataset.col;
+                    if (modalState.sortCol === c) modalState.sortAsc = !modalState.sortAsc;
+                    else { modalState.sortCol = c; modalState.sortAsc = true; }
+                    const dir = modalState.sortAsc ? 1 : -1;
+                    modalState.filtered = [...modalState.filtered].sort((a, b) => {
+                        const va = a[c], vb = b[c];
+                        if (va == null) return 1;
+                        if (vb == null) return -1;
+                        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+                        return String(va).localeCompare(String(vb)) * dir;
+                    });
+                    renderTableModal();
+                };
+            });
+        }
     </script>
 </body>
 </html>
